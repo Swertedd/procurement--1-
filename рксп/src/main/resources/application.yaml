@@ -1,0 +1,46 @@
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+  application:
+    name: procurement
+  datasource:
+    url: jdbc:postgresql://localhost:5432/procurement
+    username: ${DB_USERNAME:procurement}
+    password: ${DB_PASSWORD:procurement}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: false
+  cache:
+    type: caffeine
+    caffeine:
+      spec: maximumSize=1000, expireAfterWrite=5m
+server:
+  port: 8081
+  servlet:
+    session:
+      cookie:
+        same-site: none
+        secure: true
+app:
+  procurement:
+    # как часто проверять просроченные поставки (мс)
+    overdue-check-rate-ms: 60000
+  jwt:
+    secret: ${JWT_TOKEN:66546A555E5A7234753778214123222A472D4B614E645262356B587032733576}
+    access_token:
+      duration:
+        minute: 5
+        second: 300
+      cookie_name: access_token
+    refresh_token:
+      duration:
+        day: 7
+        second: 604800
+      cookie_name: refresh_token
