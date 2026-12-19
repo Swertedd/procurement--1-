@@ -1,96 +1,195 @@
-# Procurement — управление закупками и поставщиками (вариант №3)
+# Procurement — система управления закупками
 
-Spring Boot 4.1.1, Java 17, Maven, PostgreSQL, JWT в cookie, Swagger, Caffeine, Apache POI.
-Структура и стиль — как в учебном проекте `equiprent` (пакеты `controller`, `service`, `repository`,
-`model`, `dto`, `exception`, `jwt`, `config`, `report`, `scheduler`).
+## Описание проекта
 
-## Запуск
+**Procurement** — серверное REST API-приложение для автоматизации процесса закупок и управления поставщиками.
 
-1. База: `docker compose up -d` (PostgreSQL 16, БД/пользователь/пароль: `procurement`).
-   Если PostgreSQL установлен локально — создайте БД `procurement`, а логин/пароль задайте
-   переменными `DB_USERNAME` / `DB_PASSWORD`.
-2. Приложение: `./mvnw spring-boot:run` (Windows: `mvnw.cmd spring-boot:run`)
-   или запустить `ProcurementApplication` из IDE.
-3. Swagger: http://localhost:8081/swagger-ui/index.html
+Система позволяет создавать заявки на закупку, получать и сравнивать предложения поставщиков, выбирать наиболее подходящее предложение, оформлять заказы и фиксировать результаты поставок.
 
-При первом запуске создаются пользователи (логин = пароль) и 6 поставщиков:
+Проект разработан на Java с использованием Spring Boot и PostgreSQL.
 
-| логин   | роль    | что может                                                                 |
-|---------|---------|---------------------------------------------------------------------------|
-| user    | USER    | создавать заявки, смотреть заявки, предложения и поставщиков              |
-| manager | MANAGER | всё выше + вносить предложения, выбирать, принимать поставки, импорт, отчёты, добавлять поставщиков |
-| admin   | ADMIN   | то же, что manager                                                        |
+## Основные возможности
 
-Вход: `POST /api/auth/login` с телом `{"username":"manager","password":"manager"}` — токены кладутся в cookie.
+- **Управление заявками:** создание и просмотр заявок на закупку.
+- **Работа с поставщиками:** добавление поставщиков и просмотр их рейтинга.
+- **Предложения поставщиков:** добавление и просмотр коммерческих предложений.
+- **Сравнение предложений:** сортировка предложений по цене.
+- **Оформление заказов:** выбор предложения и создание заказа.
+- **Приёмка товаров:** фиксация фактической поставки, количества и цены.
+- **Рейтинг поставщиков:** автоматический пересчёт рейтинга на основе своевременности поставок и отклонения цены.
+- **Excel-отчёты:** формирование отчётов о работе поставщиков.
+- **Импорт CSV:** загрузка данных о поставках из CSV-файлов.
+- **Уведомления:** отправка событий через Server-Sent Events (SSE).
+- **Контроль просроченных заказов:** автоматическая проверка заказов по расписанию.
 
-## API
+## Технологический стек
 
-| метод и путь | назначение | права |
+| Технология | Назначение |
+|---|---|
+| Java 17 | Основной язык программирования |
+| Spring Boot | Основа серверного приложения |
+| Spring Web | Разработка REST API |
+| Spring Security | Аутентификация и авторизация |
+| Spring Data JPA | Работа с базой данных |
+| PostgreSQL 16 | Реляционная база данных |
+| Maven | Сборка и управление зависимостями |
+| JWT | Аутентификация по токенам |
+| Apache POI | Формирование Excel-отчётов |
+| Caffeine | Кэширование |
+| SSE | Отправка событий клиентам |
+| Docker Compose | Запуск PostgreSQL |
+| Swagger / OpenAPI | Документирование API |
+
+## Архитектура приложения
+
+Приложение построено на многослойной архитектуре:
+
+1. **Controller** — принимает HTTP-запросы и возвращает ответы.
+2. **Service** — содержит бизнес-логику приложения.
+3. **Repository** — отвечает за взаимодействие с базой данных.
+4. **Model** — содержит сущности базы данных.
+5. **DTO** — объекты для передачи данных.
+6. **Security / JWT** — отвечает за безопасность и проверку доступа.
+7. **Report** — формирует Excel-отчёты.
+8. **Scheduler** — выполняет автоматическую проверку просроченных заказов.
+
+Общая схема:
+
+`Client → Controller → Service → Repository → PostgreSQL`
+
+## Роли пользователей
+
+В системе предусмотрены три роли:
+
+- **USER** — пользователь системы.
+- **MANAGER** — менеджер, работающий с закупками и поставщиками.
+- **ADMIN** — администратор системы.
+
+Доступ к операциям определяется ролями и разрешениями.
+
+## Основные API-эндпоинты
+
+| Метод | Эндпоинт | Назначение |
 |---|---|---|
-| `POST /api/procurement-requests` | создать заявку (`itemDescription`, `quantity`, `neededBy`) | REQUEST:WRITE |
-| `GET /api/procurement-requests?status=` | список заявок с фильтром по статусу, постранично | REQUEST:READ |
-| `POST /api/procurement-requests/{id}/quotes` | добавить предложение (`supplierId`, `pricePerUnit`, `leadTimeDays`) | ORDER:WRITE |
-| `GET /api/procurement-requests/{id}/quotes` | предложения по заявке, от дешёвого к дорогому (для сравнения) | REQUEST:READ |
-| `PUT /api/procurement-requests/{id}/select-quote/{quoteId}` | выбрать предложение, создать `PurchaseOrder` | ORDER:WRITE |
-| `PUT /api/purchase-orders/{id}/receive` | зафиксировать поставку, пересчитать рейтинг | ORDER:WRITE |
-| `GET /api/suppliers?sortBy=reliabilityScore` | рейтинг поставщиков (`reliabilityScore` или `name`) | SUPPLIER:READ |
-| `POST /api/suppliers` | добавить поставщика (`name`, `contactInfo`) | SUPPLIER:WRITE |
-| `GET /api/reports/suppliers/export?format=xlsx` | сводный отчёт + тепловая карта (Excel) | REPORT:READ |
-| `POST /api/purchase-orders/import` | импорт истории закупок из CSV | ORDER:WRITE |
-| `GET /api/reports/stream` | SSE-лента уведомлений | авторизован |
+| POST | `/api/auth/login` | Авторизация |
+| POST | `/api/auth/refresh` | Обновление токена |
+| POST | `/api/auth/logout` | Выход из системы |
+| GET | `/api/auth/info` | Информация о пользователе |
+| POST | `/api/procurement-requests` | Создание заявки |
+| GET | `/api/procurement-requests` | Получение списка заявок |
+| POST | `/api/procurement-requests/{id}/quotes` | Добавление предложения |
+| GET | `/api/procurement-requests/{id}/quotes` | Просмотр предложений |
+| PUT | `/api/procurement-requests/{id}/select-quote/{quoteId}` | Выбор предложения |
+| PUT | `/api/purchase-orders/{id}/receive` | Приёмка заказа |
+| GET | `/api/suppliers` | Получение списка поставщиков |
+| POST | `/api/suppliers` | Добавление поставщика |
+| POST | `/api/purchase-orders/import` | Импорт CSV |
+| GET | `/api/reports/suppliers/export?format=xlsx` | Экспорт Excel-отчёта |
+| GET | `/api/reports/stream` | Получение SSE-событий |
 
-## Как всё работает
+## Структура базы данных
 
-Статусы заявки: `OPEN` → (первое предложение) `QUOTES_COLLECTED` → (выбор предложения) `ORDERED` → (приёмка) `CLOSED`.
-Предложения можно вносить только пока заявка `OPEN` или `QUOTES_COLLECTED`; один поставщик — одно предложение на заявку.
+Основные сущности:
 
-`select-quote`: предложение помечается `selected`, создаётся заказ: `orderedAt` = сегодня,
-`expectedDeliveryDate` = сегодня + `leadTimeDays`, статус `PENDING`.
+- `User` — пользователи.
+- `Role` — роли.
+- `Permission` — разрешения.
+- `Token` — токены авторизации.
+- `Supplier` — поставщики.
+- `ProcurementRequest` — заявки на закупку.
+- `SupplierQuote` — предложения поставщиков.
+- `PurchaseOrder` — заказы на поставку.
 
-`receive` (тело: `receivedQuantity` — обязательно; `actualDeliveryDate` — по умолчанию сегодня;
-`actualPricePerUnit` — по умолчанию равна заявленной): заказ → `DELIVERED`, заявка → `CLOSED`,
-в ответе `quantityMatches` (совпало ли принятое количество с запрошенным), рейтинг поставщика пересчитывается.
+Для хранения данных используется PostgreSQL.
 
-### Рейтинг поставщика (0..5)
+## Запуск проекта
 
+### Требования
+
+- Java 17 или выше.
+- Docker и Docker Compose.
+- Git.
+
+### 1. Клонирование репозитория
+
+```bash
+git clone <URL_ВАШЕГО_РЕПОЗИТОРИЯ>
+cd Procurement
 ```
-рейтинг = 5 * (0.6 * доля поставок в срок + 0.4 * соответствие цены заявленной)
-соответствие цены по заказу = max(0, 1 - |факт - заявлено| / заявлено)
+
+### 2. Запуск PostgreSQL
+
+```bash
+docker compose up -d
 ```
-Считается по всем полученным заказам поставщика (среднее). Пока поставок нет — рейтинг 3.0.
-Поставка «в срок», если `actualDeliveryDate <= expectedDeliveryDate`.
 
-### Дополнительно
+### 3. Настройка подключения к базе данных
 
-* **Уведомление о просрочке.** Раз в минуту (`app.procurement.overdue-check-rate-ms`) планировщик ищет заказы
-  `PENDING`, у которых `expectedDeliveryDate` прошла, а `actualDeliveryDate` пуста, переводит их в `DELAYED`,
-  пишет предупреждение в лог и шлёт SSE-событие `delivery-overdue` (в нём поле `responsible` — автор заявки).
-* **Excel-отчёт.** Лист «Поставщики»: поставок, % в срок, средний срок поставки, отклонение цены, средняя цена, рейтинг.
-  Лист «Тепловая карта»: надёжность (зеленее — лучше) и средняя цена (краснее — дороже). После формирования
-  приходит SSE-событие `report-ready`.
-* **Импорт истории из CSV** (`history.csv` — пример). Колонки:
-  `supplierName,itemDescription,quantity,quotedPricePerUnit,actualPricePerUnit,orderedAt,expectedDeliveryDate,actualDeliveryDate`
-  (даты `2026-03-15`). Каждая строка — завершённая закупка. Неизвестный поставщик создаётся. Ошибки по строкам
-  возвращаются в ответе, остальные строки импортируются. После импорта рейтинги пересчитываются.
+Используются следующие параметры:
 
-## Порядок проверки
+| Параметр | Значение |
+|---|---|
+| Database | procurement |
+| Username | procurement |
+| Password | procurement |
+| Port | 5432 |
 
-1. Войти как `manager`, `GET /api/suppliers` — 6 поставщиков.
-2. `POST /api/purchase-orders/import` с файлом `history.csv` — рейтинги изменятся (`GET /api/suppliers`).
-3. `POST /api/procurement-requests` — `{"itemDescription":"Мука","quantity":100,"neededBy":"2027-12-31"}`.
-4. `POST /api/procurement-requests/1/quotes` для нескольких поставщиков; `GET .../quotes` — сравнить.
-5. `PUT /api/procurement-requests/1/select-quote/{quoteId}` — создан заказ.
-6. `PUT /api/purchase-orders/1/receive` — `{"receivedQuantity":100,"actualPricePerUnit":46.5}`; рейтинг пересчитан.
-7. `GET /api/reports/suppliers/export?format=xlsx` — скачать отчёт.
-8. Просрочка: в БД `update purchase_orders set expected_delivery_date = current_date - 3 where id = 2;`
-   (для заказа в статусе `PENDING`) — через минуту придёт `delivery-overdue`.
+### 4. Запуск приложения
 
-## SSE
+**Windows:**
 
-Открыть Swagger под `manager`, в консоли браузера вставить `scripts/check-sse.js` — выведутся события
-`report-ready` и `delivery-overdue`.
+```bash
+.\mvnw.cmd spring-boot:run
+```
 
-## Что добавлено к моделям из задания
+**Linux / macOS:**
 
-В `PurchaseOrder` добавлены `receivedQuantity` и `actualPricePerUnit` — без них нельзя ни зафиксировать
-соответствие количеству, ни посчитать отклонение итоговой цены от заявленной.
+```bash
+./mvnw spring-boot:run
+```
+
+После запуска сервер будет доступен по адресу:
+
+`http://localhost:8081`
+
+## Документация API
+
+Для просмотра и тестирования REST API используется Swagger UI:
+
+[http://localhost:8081/swagger-ui/index.html](http://localhost:8081/swagger-ui/index.html)
+
+OpenAPI JSON:
+
+`http://localhost:8081/v3/api-docs`
+
+## Тестовые пользователи
+
+При первом запуске приложения автоматически создаются тестовые пользователи:
+
+| Логин | Пароль | Роль |
+|---|---|---|
+| admin | admin | ADMIN |
+| manager | manager | MANAGER |
+| user | user | USER |
+
+**Важно:** это демонстрационные учётные данные. Не используйте их в production-среде.
+
+## Отчётность
+
+Система формирует Excel-отчёт с помощью Apache POI.
+
+Отчёт содержит два листа:
+
+- **Поставщики** — количество поставок, процент своевременных доставок, средние показатели цены и рейтинг.
+- **Тепловая карта** — визуальное представление надёжности поставщиков и ценовых показателей.
+
+## Назначение проекта
+
+Проект демонстрирует применение технологий Java и Spring Boot для разработки клиент-серверных систем, создание REST API, работу с реляционной базой данных, реализацию аутентификации и авторизации, обработку бизнес-процессов и формирование аналитической отчётности.
+
+---
+
+**Проект:** Procurement  
+**Тип приложения:** REST API  
+**Язык программирования:** Java  
+**База данных:** PostgreSQL
