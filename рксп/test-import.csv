@@ -1,0 +1,2 @@
+supplierName,itemDescription,quantity,quotedPricePerUnit,actualPricePerUnit,orderedAt,expectedDeliveryDate,actualDeliveryDate
+Волга-Трейд,Тестовая закупка CSV,1,1300,1300,2026-12-19,2026-12-24,2026-12-19
