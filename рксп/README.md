@@ -104,12 +104,6 @@
 
 ## Запуск проекта
 
-### Требования
-
-- Java 17 или выше.
-- Docker и Docker Compose.
-- Git.
-
 ### 1. Клонирование репозитория
 
 ```bash
@@ -138,15 +132,7 @@ docker compose up -d
 
 **Windows:**
 
-```bash
 .\mvnw.cmd spring-boot:run
-```
-
-**Linux / macOS:**
-
-```bash
-./mvnw spring-boot:run
-```
 
 После запуска сервер будет доступен по адресу:
 
@@ -158,9 +144,6 @@ docker compose up -d
 
 [http://localhost:8081/swagger-ui/index.html](http://localhost:8081/swagger-ui/index.html)
 
-OpenAPI JSON:
-
-`http://localhost:8081/v3/api-docs`
 
 ## Тестовые пользователи
 
@@ -171,8 +154,6 @@ OpenAPI JSON:
 | admin | admin | ADMIN |
 | manager | manager | MANAGER |
 | user | user | USER |
-
-**Важно:** это демонстрационные учётные данные. Не используйте их в production-среде.
 
 ## Отчётность
 
